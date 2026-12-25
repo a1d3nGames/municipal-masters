@@ -1,0 +1,32 @@
+Municipal Masters — Proprietary Game License
+
+Copyright © 2026 A1D3N_games. All rights reserved.
+
+Playing and sharing
+
+A1D3N_games gives you a limited, non-exclusive, non-transferable license to
+play Municipal Masters for free through the official website. You may load
+and cache the files needed to play and share the official game link.
+
+https://a1d3ngames.github.io/municipal-masters/
+
+Redistribution and reuse
+
+Unless permitted by applicable law or a separate license, you need prior
+written permission from A1D3N_games to copy, modify, redistribute, sell,
+sublicense or host the game elsewhere, or to extract and reuse its assets.
+You may not remove copyright or license notices from copies of the game.
+
+Scope
+
+These terms cover the rights A1D3N_games holds in the game and its original
+code, artwork, characters, course designs, text and audio. All rights not
+expressly granted are reserved. Nothing here limits rights granted by law,
+including fair use, or the rights GitHub grants users to view and fork a
+public repository under its Terms of Service.
+
+Third-party components
+
+Third-party software and content remain subject to their own licenses.
+PeerJS is distributed under the MIT License. Its copyright and license
+notice are included in PeerJS-LICENSE.txt.
