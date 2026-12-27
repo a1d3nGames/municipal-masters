@@ -1341,9 +1341,18 @@ body:has(#controls[data-panel]:not([data-panel=title]),#party:not([hidden]),#ses
         <button id="mobile"><svg id="phoneIcon" viewBox="0 0 32 24" aria-hidden="true"><path fill="#fff5dc" d="M10 0h12v24H10z"/><path fill="#217457" d="M11 2h10v18H11z"/><path fill="#8dfcbd" d="M11 14h4v-2h6v8H11z"/><path fill="#ffc352" d="M16 7h4v3h-3v5h-1z"/><path fill="#052b24" d="M15 21h2v2h-2z"/></svg>
           Mobile<small>Touch / Portrait</small></button>
       </div>
-      <small class="gameCredit"><span>© 2026 A1D3N_games. All rights reserved.</span><a rel="license noopener" href="license.html" target="_blank" aria-label="Game license (opens in a new tab)">License</a></small>
+      <small class="gameCredit"><span>© 2026 A1D3N_games. All rights reserved.</span><a rel="license noopener" href="license.html" target="_blank" aria-label="Game license (opens in a new tab)">License</a>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:6px 0;width:auto;white-space:nowrap"><input id="measure" type="checkbox" style="margin:0;width:16px;height:16px;min-height:0;min-width:0;accent-color:#8dfcbd">Share play stats</label>
+        <button type="button" id="statsAbout" style="all:revert;cursor:pointer;font:inherit;color:var(--gold);text-decoration:underline;padding:7px 0;border:none;background:transparent">Details</button>
+      </small>
     </div>
   </section>
+  <dialog id="statsInfo" style="max-width:min(90vw,440px);background:#042922;border:2px solid #8dfcbd;color:#fff5dc;padding:24px;font:16px/1.5 system-ui">
+    <strong>Optional play stats</strong>
+    <p>We count rounds, courses, golfers, control mode and active playtime. A random ID saved in your browser helps us count repeat visits. Play stats stay separate from names and party codes. We keep up to 90 days of activity.</p>
+    <p>Uncheck Share play stats to stop and clear this ID. You can still play and use the leaderboard.</p>
+    <form method="dialog"><button style="padding:10px 24px;background:#8dfcbd;color:#042922">Close</button></form>
+  </dialog>
   <main id="play" inert>
     <div id="controls">
       <header id="brand"><span class="teeMark" aria-hidden="true"></span>Municipal Masters</header>
@@ -1494,6 +1503,8 @@ body:has(#controls[data-panel]:not([data-panel=title]),#party:not([hidden]),#ses
   const invite = /^#party=(ng1-[a-f0-9]{32})$/.exec(location.hash)?.[1];
   const host = !invite;
   const randomID = () => crypto.randomUUID().replaceAll("-","");
+  const rosterNames=["Rusty Lund","Daisy Haze","Mack Hauser","Missy Shore","Kit Rollins","Earl Buckley","Donna Groves","Deke Carter","Gordy Gill","Rink Riot","Sticks Weber","Dani Briggs","Nils Frost","Hana Kwon","Cody Kush","Kai Gustafson","Bonnie Baker","Axel Knox","Remy Watts","Viv Banks","Darla Roper"];
+  let matchID;
   const room = invite || "ng1-"+randomID();
   const home = location.href.split("#")[0];
   // All seats must simulate shots against the same tree and creek maps.
@@ -1635,6 +1646,7 @@ body:has(#controls[data-panel]:not([data-panel=title]),#party:not([hidden]),#ses
       first=draw(starts(course));
     }
     phase="round";
+    matchID=randomID();
     game("Start",{round,course:course===randomThrees?0:course,first,
       randomThrees:course===randomThrees,golfers:slots.map(s=>s.pick)});
   }
@@ -1713,6 +1725,7 @@ body:has(#controls[data-panel]:not([data-panel=title]),#party:not([hidden]),#ses
     checkReady();
   }
   function finish(data){
+    playStats.finish();
     phase="finished";
     if(!host)game("Turn",data);
     bar("Final · "+data.result);
@@ -1731,6 +1744,9 @@ body:has(#controls[data-panel]:not([data-panel=title]),#party:not([hidden]),#ses
     if(host && phase==="pick" && slots.every(s=>s.pick!==null) && !missing())courseScreen();
   }
   function showTurn(t) {
+    if(host)t.matchID=matchID;
+    if(t.matchID && t.matchID!==turn?.matchID)
+      playStats.begin(t.parThrees?.length===3?6:t.course,t.end-t.first,[rosterNames[t.players?.[seat]?.golfer]],t.matchID);
     // Reveal the host's draw on both devices until the opening shot.
     const opening=!turn && t.hole===t.first;
     phase="round";turn=t;stroke=null;
@@ -1923,6 +1939,13 @@ body:has(#controls[data-panel]:not([data-panel=title]),#party:not([hidden]),#ses
     } catch {fault("Connection failed. Reload the game and try again.")}
   }
   window.northwoodsParty=(kind,data)=>{
+    if(kind==="round"){
+      const [course,holes,...lineup]=data.split("|");
+      playStats.begin(Number(course),Number(holes),lineup);
+      return;
+    }
+    if(kind==="roundEnd"){playStats.finish();return;}
+    if(kind==="desktop"||kind==="controls")playStats.panel(data.split("|",1)[0]);
     if(kind==="settings"){window.showSettings(data);return;}
     if(kind==="desktop"){window.desktopDisplay?.(data);return;}
     if(kind==="record" || kind==="leaderboard"){window.showLeaderboard(kind,data);return;}
@@ -2921,6 +2944,83 @@ function setupSettings(player,canvas,mobile){
   };
 }
 
+// First-party browser stats. No leaderboard names, URLs or invite codes.
+const playStats=(()=>{
+  const endpoint="https://northwoods-golf-scores.singingluck2.chatgpt.site/play";
+  const id=()=>crypto.randomUUID().replaceAll("-","");
+  const remember="mm-player-v1",pref="mm-measure",resume="mm-round-clock";
+  const choice=document.getElementById("measure");
+  const privacy=document.getElementById("statsInfo");
+  document.getElementById("statsAbout").onclick=e=>{e.preventDefault();privacy.showModal()};
+  const protectedBrowser=navigator.globalPrivacyControl===true||navigator.doNotTrack==="1";
+  try{choice.checked=!protectedBrowser && localStorage.getItem(pref)!=="off"}catch{choice.checked=false}
+  choice.disabled=protectedBrowser;
+  if(protectedBrowser)choice.parentElement.title="Disabled by your browser privacy setting";
+  let current=null,elapsed=0,last=0,input=0,sent=0,paused=false,awake=false;
+  function tick(){
+    const now=performance.now();
+    if(awake)elapsed+=Math.max(0,Math.min(now,input+90000,last+10000)-last);
+    last=now;
+    awake=!paused&&!document.hidden&&now-input<90000;
+    return now;
+  }
+  function send(state){
+    if(!current)return;
+    try {
+      sent=performance.now();
+      current.seconds=Math.min(86400,Math.floor(elapsed/1000));
+      const body=JSON.stringify({...current,state});
+      // A simple keepalive POST also works during navigation.
+      fetch(endpoint,{method:"POST",body,keepalive:true,credentials:"omit",referrerPolicy:"no-referrer"}).catch(()=>{});
+      sessionStorage.setItem(resume,JSON.stringify([current.match,elapsed]));
+    }catch{}
+  }
+  function stop(state="left"){
+    if(current){tick();send(state);current=null}
+  }
+  function begin(course,holes,lineup,match){
+    try{
+      if(!choice.checked||!lineup.length||!lineup.every(Boolean))return;
+      if(match && current?.match===match)return;
+      stop();
+      let visitor=localStorage.getItem(remember);
+      if(!/^[a-f0-9]{32}$/.test(visitor||""))localStorage.setItem(remember,visitor=id());
+      match=match||id();
+      const [prior,ms]=JSON.parse(sessionStorage.getItem(resume)||"[]");
+      elapsed=prior===match&&Number.isFinite(ms)?ms:0;
+      input=last=performance.now();paused=false;awake=!document.hidden;
+      current={visitor,match,device:mobileMode?"mobile":"pc",course,holes,lineup};
+      send(awake?"active":"idle");
+    }catch{current=null}
+  }
+  function panel(name){
+    if(!current)return;
+    if(["title","rounds","roster","course","route"].includes(name)){stop();return}
+    const next=["pause","waiting","guide"].includes(name);
+    if(next!==paused){paused=next;update()}
+  }
+  function update(){
+    if(!current)return;
+    const was=awake;
+    if(tick()-sent>=30000&&awake || was!==awake)send(awake?"active":"idle");
+  }
+  const activity=()=>{if(current){input=performance.now();if(!awake)update()}};
+  for(const ev of ["pointerdown","keydown","touchstart"])addEventListener(ev,activity,{passive:true,capture:true});
+  setInterval(update,5000);
+  document.addEventListener("visibilitychange",update);
+  addEventListener("pagehide",()=>{if(current){tick();send("idle")}});
+  function disable(){
+    current=null;choice.checked=false;
+    try{localStorage.removeItem(remember);sessionStorage.removeItem(resume)}catch{}
+  }
+  choice.onchange=()=>{
+    try{localStorage.setItem(pref,choice.checked?"on":"off")}catch{}
+    if(!choice.checked)disable();
+  };
+  addEventListener("storage",e=>{if(e.key===pref&&e.newValue==="off")disable()});
+  return {begin,stop,panel,finish:()=>stop("complete")};
+})();
+
     const canvas = document.getElementById("unity-canvas");
     const loading = document.getElementById("loading");
     const progress = document.getElementById("fill");
@@ -2936,12 +3036,12 @@ function setupSettings(player,canvas,mobile){
     fitWindow();
     canvas.oncontextmenu = event => event.preventDefault();
     const loader = document.createElement("script");
-    loader.src = "Build/8deb272828c681c080fcc11a3b156343.loader.js";
+    loader.src = "Build/ebd48648146a9c406b240b017a08aa36.loader.js";
     loader.onerror = fail;
     loader.onload = async () => {
       try {
         const player = await createUnityInstance(canvas, {
-          ...{"dataUrl":"Build/ae73793b8300928b0f05ba2028d8b0e9.data.unityweb","frameworkUrl":"Build/3b00733f55030d7f100f5abbe009ff79.framework.js.unityweb","codeUrl":"Build/f296ece62dc12a313f685a843d9b395d.wasm.unityweb"}, companyName:"Municipal Masters", productName:"Municipal Masters",
+          ...{"dataUrl":"Build/0ab1d2762f3192ffc189d0918ae4cca7.data.unityweb","frameworkUrl":"Build/3b00733f55030d7f100f5abbe009ff79.framework.js.unityweb","codeUrl":"Build/694d0fb38605c165330dca2c4648f670.wasm.unityweb"}, companyName:"Municipal Masters", productName:"Municipal Masters",
           productVersion:"1.0", streamingAssetsUrl:"StreamingAssets",
           matchWebGLToCanvasSize:false, autoSyncPersistentDataPath:true
         }, fraction => {
